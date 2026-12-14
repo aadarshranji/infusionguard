@@ -1,0 +1,5 @@
+{
+  "built": true,
+  "tests": true,
+  "note": "Linux build and all Linux tests pass: 202 unit tests, 6-process smoke test (occlusion, air, controller hang via SIGSTOP, stuck sensor, runaway, slip all stop the pump within deadline; alarms latch; audit verify passes then fails after tampering), dashboard endpoint test. QNX code (resmgr /dev/pump0, name_attach/MsgSend/MsgReceive, timer pulses, slog2, PPS) only syntax-checked against self-written stub headers. NEVER compiled or run on QNX yet; needs Aadarsh to run make qnx-native and scripts/qnx_smoke_test.sh on the QNX 8.0 VM."
+}

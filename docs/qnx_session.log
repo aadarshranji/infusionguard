@@ -1,0 +1,148 @@
+Warning: Permanently added '192.168.56.102' (ED25519) to the list of known hosts.
+
+===== STEP 1: Are we on QNX? =====
+QNX noname 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+Mon Dec  7 17:43:38 UTC 2026
+PASS: running on QNX
+PASS: running as root
+scripts/qnx_smoke_test.sh[25]: qcc: cannot execute - No such file or directory
+
+===== STEP 2: Binaries =====
+total 610
+-rwxrw-rw-  1 root root 43808 2026-12-07 17:26 alarmd
+-rwxrw-rw-  1 root root 43960 2026-12-07 17:26 auditd
+-rwxrw-rw-  1 root root 43800 2026-12-07 17:26 faultctl
+-rwxrw-rw-  1 root root 43808 2026-12-07 17:26 flowctl
+-rwxrw-rw-  1 root root 44296 2026-12-07 17:26 pumpsim
+-rwxrw-rw-  1 root root 43848 2026-12-07 17:26 safetyd
+-rwxrw-rw-  1 root root 48600 2026-12-07 17:26 ui_tcp
+build/qnx/bin/pumpsim: ELF shared object, 64-bit LSB x86-64, dynamic (/usr/lib/ldqnx-64.so.2), BuildID=b9ee3039ea5926156915c0fdad85d2d1, not stripped
+
+===== STEP 3: Start all processes =====
+started auditd (pid 5652506)
+started alarmd (pid 5664795)
+started pumpsim (pid 5664796)
+started safetyd (pid 5681181)
+started flowctl (pid 5693470)
+
+InfusionGuard running. Rate 120 mL/h, VTBI 50 mL. Run dir /tmp/infusionguard
+Try:  build/qnx/bin/faultctl status     build/qnx/bin/faultctl occlusion     build/qnx/bin/faultctl watch
+
+===== STEP 4: The resource manager /dev/pump0 (a device that is just a file) =====
+crw-rw-rw-  1 root root 0,   1 2026-12-07 17:43 /dev/pump0
+PASS: /dev/pump0 exists
+$ cat /dev/pump0
+flow_meas=120.2 mL/h flow_true=120.2 mL/h pressure=48 mmHg volume=0.098 mL syringe=49.90 mL motor=334 sps air=0 estop=0 faults=none
+$ ls /dev/name/local   (named channels from name_attach)
+ig_alarmd
+ig_auditd
+ig_safetyd
+
+===== STEP 5: Separate processes and their states (pidin) =====
+ 5652506   1 build/qnx/bin/auditd          40f RECEIVE        1                           
+ 5664795   1 build/qnx/bin/alarmd          30f RECEIVE        1                           
+ 5664796   1 build/qnx/bin/pumpsim         10f RECEIVE        1                           
+ 5681181   1 build/qnx/bin/safetyd         60f RECEIVE        1                           
+ 5693470   1 build/qnx/bin/flowctl         40f RECEIVE        1                           
+Priorities (look for 60 safetyd, 50 pumpsim, 40 flowctl, 30 alarmd, 20 auditd):
+ 5664796   1 build/qnx/bin/pumpsim         60f RECEIVE        1                           
+ 5681181   1 build/qnx/bin/safetyd         60f RECEIVE        1                           
+ 5693470   1 build/qnx/bin/flowctl         40f RECEIVE        1                           
+ 5664795   1 build/qnx/bin/alarmd          30f RECEIVE        1                           
+ 5652506   1 build/qnx/bin/auditd          40f RECEIVE        1                           
+
+===== STEP 6: Steady state =====
+flow=120.65 pressure=48.1 volume=0.1000 motor=334.0 estop=0 faults=0 air=0 tripped=0 reason=OK fault_to_stop_ms=0.0 trips=0 hb=61 max_tick_late_ms=17.56 alarm=NONE alarm_state=inactive sounding=0
+PASS: flow 120.65 mL/h near the 120 prescribed
+
+===== STEP 7: Inject occlusion, expect the supervisor to stop the pump (OCCLUSION) =====
+injected occlusion fault (rc=0)
+flow=0.00 pressure=294.4 volume=0.1269 motor=0.0 estop=1 faults=1 air=0 tripped=1 reason=OCCLUSION fault_to_stop_ms=792.5 trips=1 hb=101 max_tick_late_ms=17.56 alarm=OCCLUSION alarm_state=ACTIVE sounding=1
+PASS: occlusion: pump stopped by safetyd, reason OCCLUSION, fault to stop 792.5 ms (in a VM)
+PUMP    flow_meas=0.0 mL/h flow_true=0.0 mL/h pressure=294 mmHg volume=0.127 mL syringe=49.87 mL motor=0 sps air=0 estop=1 faults=occlusion
+SAFETY  TRIPPED (pump held stopped) trips=1 last=OCCLUSION fault->stop=792.5 ms heartbeats=102 worst tick lateness=17.56 ms
+ALARM   OCCLUSION  (sounding)
+        - OCCLUSION          high   ACTIVE
+pump reset, safetyd re-arm accepted; latched alarms need ack
+after reset, before acknowledge: alarm=LATCHED  (expect LATCHED)
+all alarms acknowledged
+
+===== STEP 7: Inject air, expect the supervisor to stop the pump (AIR_IN_LINE) =====
+injected air fault (rc=0)
+flow=0.00 pressure=0.0 volume=0.2272 motor=0.0 estop=1 faults=2 air=1 tripped=1 reason=AIR_IN_LINE fault_to_stop_ms=10.7 trips=2 hb=102 max_tick_late_ms=17.56 alarm=AIR_IN_LINE alarm_state=ACTIVE sounding=1
+PASS: air: pump stopped by safetyd, reason AIR_IN_LINE, fault to stop 10.7 ms (in a VM)
+PUMP    flow_meas=0.0 mL/h flow_true=0.0 mL/h pressure=0 mmHg volume=0.227 mL syringe=49.77 mL motor=0 sps air=1 estop=1 faults=air
+SAFETY  TRIPPED (pump held stopped) trips=2 last=AIR_IN_LINE fault->stop=10.7 ms heartbeats=103 worst tick lateness=17.56 ms
+ALARM   AIR_IN_LINE  (sounding)
+        - AIR_IN_LINE        high   ACTIVE
+pump reset, safetyd re-arm accepted; latched alarms need ack
+after reset, before acknowledge: alarm=LATCHED  (expect LATCHED)
+all alarms acknowledged
+
+===== STEP 7: Inject hang, expect the supervisor to stop the pump (HEARTBEAT_LOST) =====
+flowctl frozen with SIGSTOP
+flow=0.00 pressure=0.0 volume=0.3335 motor=0.0 estop=1 faults=32 air=0 tripped=1 reason=HEARTBEAT_LOST fault_to_stop_ms=198.1 trips=3 hb=62 max_tick_late_ms=17.56 alarm=HEARTBEAT_LOST alarm_state=ACTIVE sounding=1
+PASS: hang: pump stopped by safetyd, reason HEARTBEAT_LOST, fault to stop 198.1 ms (in a VM)
+PUMP    flow_meas=0.1 mL/h flow_true=0.0 mL/h pressure=0 mmHg volume=0.333 mL syringe=49.67 mL motor=0 sps air=0 estop=1 faults=hang
+SAFETY  TRIPPED (pump held stopped) trips=3 last=HEARTBEAT_LOST fault->stop=198.1 ms heartbeats=62 worst tick lateness=17.56 ms
+ALARM   HEARTBEAT_LOST  (sounding)
+        - HEARTBEAT_LOST     high   ACTIVE
+pump reset, safetyd re-arm accepted; latched alarms need ack
+after reset, before acknowledge: alarm=LATCHED  (expect LATCHED)
+all alarms acknowledged
+
+===== STEP 7: Inject stuck, expect the supervisor to stop the pump (IMPLAUSIBLE_FLOW) =====
+injected stuck fault (rc=0)
+flow=119.13 pressure=0.0 volume=0.4374 motor=0.0 estop=1 faults=4 air=0 tripped=1 reason=IMPLAUSIBLE_FLOW fault_to_stop_ms=95.9 trips=4 hb=135 max_tick_late_ms=17.56 alarm=IMPLAUSIBLE_FLOW alarm_state=ACTIVE sounding=1
+PASS: stuck: pump stopped by safetyd, reason IMPLAUSIBLE_FLOW, fault to stop 95.9 ms (in a VM)
+PUMP    flow_meas=119.1 mL/h flow_true=0.0 mL/h pressure=0 mmHg volume=0.437 mL syringe=49.56 mL motor=0 sps air=0 estop=1 faults=stuck_sensor
+SAFETY  TRIPPED (pump held stopped) trips=4 last=IMPLAUSIBLE_FLOW fault->stop=95.9 ms heartbeats=135 worst tick lateness=17.56 ms
+ALARM   IMPLAUSIBLE_FLOW  (sounding)
+        - IMPLAUSIBLE_FLOW   high   ACTIVE
+pump reset, safetyd re-arm accepted; latched alarms need ack
+after reset, before acknowledge: alarm=LATCHED  (expect LATCHED)
+all alarms acknowledged
+
+===== STEP 8: slog2 log (QNX system logger) =====
+Dec 07 17:43:57.490          infusionguard.5681181              safetyd      0  re-armed by operator
+Dec 07 17:43:57.490          infusionguard.5652506               auditd      0  #23 flowctl RESUME pump reset, control loop resumed
+Dec 07 17:43:57.490          infusionguard.5652506               auditd      0  #24 safetyd REARMED supervisor re-armed
+Dec 07 17:43:57.491          infusionguard.5664795               alarmd      0  HEARTBEAT_LOST (high): ACTIVE -> LATCHED [condition cleared]
+Dec 07 17:43:57.491          infusionguard.5652506               auditd      0  #25 alarmd ALARM alarm=HEARTBEAT_LOST priority=high ACTIVE->LATCHED by=condition cleared
+Dec 07 17:43:57.492          infusionguard.5652506               auditd      0  #26 faultctl OPERATOR reset: faults cleared, safety re-arm accepted
+Dec 07 17:43:58.513          infusionguard.5664795               alarmd      0  HEARTBEAT_LOST (high): LATCHED -> inactive [operator]
+Dec 07 17:43:58.513          infusionguard.5652506               auditd      0  #27 alarmd ALARM alarm=HEARTBEAT_LOST priority=high LATCHED->inactive by=operator
+Dec 07 17:44:00.528          infusionguard.5652506               auditd      0  #28 faultctl FAULT_INJECTED fault=stuck
+Dec 07 17:44:00.624          infusionguard.5664796              pumpsim      0  EMERGENCY STOP latched (src=1)
+Dec 07 17:44:00.624          infusionguard.5664795               alarmd      0  IMPLAUSIBLE_FLOW (high): inactive -> ACTIVE [raise]
+Dec 07 17:44:00.624          infusionguard.5652506               auditd      0  #29 safetyd ESTOP reason=IMPLAUSIBLE_FLOW fault_to_stop_ms=95.9 detect_to_stop_ms=0.047 motor_after=0 detail=flow reading frozen at 119.130 mL/h for 10 samples while motor runs
+Dec 07 17:44:00.624          infusionguard.5681181              safetyd      0  EMERGENCY STOP: IMPLAUSIBLE_FLOW (flow reading frozen at 119.130 mL/h for 10 samples while motor runs) fault->stop 95.9 ms
+Dec 07 17:44:00.624          infusionguard.5652506               auditd      0  #30 alarmd ALARM alarm=IMPLAUSIBLE_FLOW priority=high inactive->ACTIVE by=raise
+Dec 07 17:44:00.624          infusionguard.5652506               auditd      0  anchor seq=30 head=86ca3bc84720c51c3345e4aec4f99812f720292a088eb295a7dc69e03c618acd
+Dec 07 17:44:00.641          infusionguard.5693470              flowctl      0  pump is e-stopped, holding output at 0
+Dec 07 17:44:02.573          infusionguard.5681181              safetyd      0  re-armed by operator
+Dec 07 17:44:02.573          infusionguard.5652506               auditd      0  #31 safetyd REARMED supervisor re-armed
+Dec 07 17:44:02.575          infusionguard.5664795               alarmd      0  IMPLAUSIBLE_FLOW (high): ACTIVE -> LATCHED [condition cleared]
+Dec 07 17:44:02.575          infusionguard.5652506               auditd      0  #32 alarmd ALARM alarm=IMPLAUSIBLE_FLOW priority=high ACTIVE->LATCHED by=condition cleared
+Dec 07 17:44:02.575          infusionguard.5652506               auditd      0  #33 faultctl OPERATOR reset: faults cleared, safety re-arm accepted
+Dec 07 17:44:02.590          infusionguard.5693470              flowctl      0  e-stop cleared, resuming
+Dec 07 17:44:02.590          infusionguard.5652506               auditd      0  #34 flowctl RESUME pump reset, control loop resumed
+Dec 07 17:44:03.601          infusionguard.5664795               alarmd      0  IMPLAUSIBLE_FLOW (high): LATCHED -> inactive [operator]
+Dec 07 17:44:03.601          infusionguard.5652506               auditd      0  #35 alarmd ALARM alarm=IMPLAUSIBLE_FLOW priority=high LATCHED->inactive by=operator
+
+===== STEP 9: Stop everything and verify the tamper-evident audit log =====
+stopped alarmd (5664795)
+stopped auditd (5652506)
+stopped flowctl (5693470)
+stopped pumpsim (5664796)
+stopped safetyd (5681181)
+AUDIT OK lines=35 head=775a0db7cf2c7777b5738d6fed66cd796f634d3e8384207b1249f14e47633c87
+PASS: audit chain intact
+AUDIT TAMPERED line=5 reason=hash mismatch (line content was changed) (first 4 lines are intact)
+PASS: tampering detected
+Last 3 audit lines:
+{"seq":33,"t_ms":578002,"src":"faultctl","type":"OPERATOR","msg":"reset: faults cleared, safety re-arm accepted","prev":"f35d2f74e16217e8f9bc6ba359f307f3a8ce4530f575a381f64104bd2c880ace","hash":"3a76f7541f958111bd0ca1fbd69f4faa92a7a5691d31198ff052b737969b3387"}
+{"seq":34,"t_ms":578017,"src":"flowctl","type":"RESUME","msg":"pump reset, control loop resumed","prev":"3a76f7541f958111bd0ca1fbd69f4faa92a7a5691d31198ff052b737969b3387","hash":"cf51e31496694fa3fba9bc68aa33f159a5b7be07a6f4bbd9c9a0611f03888537"}
+{"seq":35,"t_ms":579028,"src":"alarmd","type":"ALARM","msg":"alarm=IMPLAUSIBLE_FLOW priority=high LATCHED->inactive by=operator","prev":"cf51e31496694fa3fba9bc68aa33f159a5b7be07a6f4bbd9c9a0611f03888537","hash":"775a0db7cf2c7777b5738d6fed66cd796f634d3e8384207b1249f14e47633c87"}
+
+QNX SMOKE TEST PASSED
